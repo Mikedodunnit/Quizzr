@@ -144,7 +144,7 @@ async function generateQuizWithOpenRouter({
   title,
   content,
   count = 20,
-  questionDurationSec = 20
+  questionDurationSec = 60
 }) {
   const { apiKey, model, baseUrl, siteUrl, appName } = getEnvConfig();
   if (!apiKey) {
@@ -207,7 +207,7 @@ async function generateQuizFromText({
   title,
   sourceText,
   count = 20,
-  questionDurationSec = 20
+  questionDurationSec = 60
 }) {
   const content = cleanText(sourceText);
   if (!content) {
@@ -225,7 +225,7 @@ async function generateQuizFromText({
 async function generateQuizFromPrompt({
   topic,
   count = 20,
-  questionDurationSec = 20
+  questionDurationSec = 60
 }) {
   const content = cleanText(topic);
   if (!content) {

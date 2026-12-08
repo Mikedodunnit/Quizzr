@@ -52,7 +52,7 @@ function createQuestion(type = "quiz") {
     prompt: template.prompt,
     options: template.options.map((option) => ({ ...option })),
     correctOptionId: template.correctOptionId,
-    timeLimitSec: 20,
+    timeLimitSec: 60,
     points: 1000,
     answerMode: template.answerMode
   };
@@ -138,6 +138,38 @@ function App() {
     socket.on("session:update", handleSessionUpdate);
     return () => socket.off("session:update", handleSessionUpdate);
   }, [hostSession, playerSession]);
+
+  useEffect(() => {
+    function resumePlayer() {
+      const savedPlayer = window.localStorage.getItem("quizzr_active_player");
+      if (!savedPlayer) {
+        return;
+      }
+      try {
+        const parsed = JSON.parse(savedPlayer);
+        socket.emit(
+          "player:resume",
+          { ...parsed, userKey: userKeyRef.current },
+          (result) => {
+            if (!result?.ok || !result.snapshot) {
+              return;
+            }
+            setParticipant(result.snapshot.participant);
+            setPlayerSession(result.snapshot.session);
+            setHasAnsweredCurrent(result.snapshot.hasAnsweredCurrent);
+          }
+        );
+      } catch {
+        window.localStorage.removeItem("quizzr_active_player");
+      }
+    }
+
+    socket.on("connect", resumePlayer);
+    if (socket.connected) {
+      resumePlayer();
+    }
+    return () => socket.off("connect", resumePlayer);
+  }, []);
 
   useEffect(() => {
     [hostSession?.joinCode, playerSession?.joinCode]
@@ -362,6 +394,15 @@ function App() {
       const result = await api.joinSession(joinCodeInput, playerName, userKeyRef.current);
       setParticipant(result.participant);
       setPlayerSession(result.session);
+      window.localStorage.setItem(
+        "quizzr_active_player",
+        JSON.stringify({ joinCode: result.session.joinCode, participantId: result.participant.id })
+      );
+      socket.emit("player:resume", {
+        joinCode: result.session.joinCode,
+        participantId: result.participant.id,
+        userKey: userKeyRef.current
+      });
       setView("player");
       setHasAnsweredCurrent(false);
     } catch (nextError) {
@@ -485,7 +526,13 @@ function App() {
           </>
         ) : (
           <div className="player-stage-meta">
-            <button className="ghost small" onClick={() => setView("landing")}>
+            <button
+              className="ghost small"
+              onClick={() => {
+                window.localStorage.removeItem("quizzr_active_player");
+                setView("landing");
+              }}
+            >
               Leave
             </button>
             <div className="player-stage-title">

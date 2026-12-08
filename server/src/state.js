@@ -10,7 +10,7 @@ const defaultDeck = [
       { id: "d", text: "Mercury" }
     ],
     correctOptionId: "b",
-    timeLimitSec: 20,
+    timeLimitSec: 60,
     points: 1000
   },
   {
@@ -24,7 +24,7 @@ const defaultDeck = [
       { id: "d", text: "Hyperlink Track and Trace Protocol" }
     ],
     correctOptionId: "a",
-    timeLimitSec: 25,
+    timeLimitSec: 60,
     points: 1000
   },
   {
@@ -38,7 +38,7 @@ const defaultDeck = [
       { id: "d", text: "Go" }
     ],
     correctOptionId: "c",
-    timeLimitSec: 15,
+    timeLimitSec: 60,
     points: 1000
   }
 ];
@@ -96,7 +96,7 @@ function normalizeItem(item, index) {
     prompt: item?.prompt?.trim() || `Question ${index + 1}`,
     options,
     correctOptionId,
-    timeLimitSec: Number(item?.timeLimitSec ?? 20),
+    timeLimitSec: Number(item?.timeLimitSec ?? 60),
     points: Number(item?.points ?? 1000),
     answerMode: item?.answerMode ?? "Single select"
   };
@@ -520,6 +520,66 @@ function advanceToNextItem(session) {
   session.currentItemIndex += 1;
 }
 
+function serializeRuntime() {
+  return {
+    sessions: [...sessions.entries()].map(([joinCode, session]) => [
+      joinCode,
+      {
+        ...session,
+        participants: [...session.participants.entries()].map(([id, participant]) => [
+          id,
+          { ...participant, answers: [...participant.answers] }
+        ]),
+        responses: [...session.responses.entries()]
+      }
+    ]),
+    activeParticipantSessions: [...activeParticipantSessions.entries()],
+    activeHostSessions: [...activeHostSessions.entries()]
+  };
+}
+
+function restoreRuntime(runtime) {
+  if (!runtime?.sessions) {
+    return;
+  }
+
+  sessions.clear();
+  activeParticipantSessions.clear();
+  activeHostSessions.clear();
+
+  for (const [joinCode, serialized] of runtime.sessions) {
+    sessions.set(joinCode, {
+      ...serialized,
+      participants: new Map(
+        (serialized.participants ?? []).map(([id, participant]) => [
+          id,
+          { ...participant, answers: new Set(participant.answers ?? []) }
+        ])
+      ),
+      responses: new Map(serialized.responses ?? [])
+    });
+  }
+
+  for (const [userKey, joinCode] of runtime.activeParticipantSessions ?? []) {
+    activeParticipantSessions.set(userKey, joinCode);
+  }
+  for (const [userKey, joinCode] of runtime.activeHostSessions ?? []) {
+    activeHostSessions.set(userKey, joinCode);
+  }
+}
+
+function resumeParticipant({ joinCode, participantId, userKey }) {
+  const session = getSessionByCode(joinCode);
+  if (!session) {
+    throw new Error("Session not found");
+  }
+  const participant = session.participants.get(participantId);
+  if (!participant || participant.userKey !== userKey?.trim()) {
+    throw new Error("Unable to restore this player session");
+  }
+  return getParticipantSnapshot(joinCode, participantId);
+}
+
 export {
   createSession,
   endSession,
@@ -529,6 +589,9 @@ export {
   nextQuestion,
   normalizeItems,
   revealQuestion,
+  resumeParticipant,
+  restoreRuntime,
+  serializeRuntime,
   startSession,
   submitAnswer
 };
